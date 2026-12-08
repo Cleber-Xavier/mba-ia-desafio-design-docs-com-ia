@@ -108,3 +108,41 @@
 - O que faltaria para aprovar: a sessão de revisão, a resposta às questões em aberto
   (principalmente a Q2, identificação do cliente) e a decisão das lacunas que bloqueiam
   a implementação.
+
+ ## 08/12: Fase 4, FDD
+
+### Iteração 1
+- Prompt: notas/prompts/fase4-fdd.md
+- Base: "Prompt para geração de um FDD" do professor (esqueleto de 10 seções e regras),
+  sem a etapa de entrevista (respostas vindas das fontes), mais a seção obrigatória
+  "Integração com o sistema existente" (seção 5) e uma subseção de hipóteses para as
+  lacunas do RFC.
+- Fontes: 8 ADRs, RFC, inventário v2, transcrição e código (somente leitura).
+- Resultado: docs/FDD.md com 11 seções, 4 fluxos com Mermaid, 7 endpoints com prefixo
+  /api/v1, matriz com 11 códigos WEBHOOK_* (3 citados, 8 propostos), 13 arquivos reais
+  na integração e 34 hipóteses explícitas. Commit adb68dd.
+- Pontos fortes: percebeu o prefixo /api/v1 (a reunião nunca citou); a matriz diz se
+  cada código pode ser gerado com as classes existentes (WEBHOOK_INVALID_URL marcado
+  como "não emitido nesta versão" por causa do Zod); nenhum item descartado virou requisito.
+- Problemas encontrados na revisão:
+  1. H9: o agente decidiu que payload acima de 64KB desfaz a mudança de status do pedido.
+     A reunião só diz "erro caso ultrapasse" ([09:24] Larissa). É decisão de negócio,
+     não da IA.
+  2. src/worker.ts citado sem a marca "(novo)" na H30 (critério do enunciado: nenhum
+     arquivo citado pode ser inexistente).
+  3. Títulos repetidos na seção 1 ("Premissas" e "Premissas e hipóteses").
+
+### Decisão do maestro
+- H9, opção B: a mudança de status não é desfeita; o evento vai direto para a DLQ com
+  motivo WEBHOOK_PAYLOAD_TOO_LARGE. É mais coerente, porque a notificação não pode travar
+  a operação do pedido ([09:04] Bruno), e o ADMIN pode atuar depois pela DLQ.
+
+### Iteração 2
+- Prompt: notas/prompts/fase4-correcao.md (enviado ao mesmo agente)
+- Resultado: H9 trocada e propagada (fluxos 4.1 e 4.2, diagrama, matriz, invariantes,
+  logs, critério C5 e risco novo RK12); "(novo)" em todas as menções a arquivos novos;
+  títulos renomeados.
+- Observação: o agente acrescentou por coerência a checagem de tamanho no worker, para
+  que um replay da DLQ não envie corpo acima de 64KB. Mudança aceita.
+- Conferência: falas, links, arquivos novos marcados e ausência de travessão validados
+  por script; nenhum arquivo de código alterado.

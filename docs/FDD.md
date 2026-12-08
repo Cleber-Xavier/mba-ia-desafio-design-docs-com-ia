@@ -42,14 +42,14 @@ Convenções deste documento: falas da reunião aparecem como [hh:mm] Nome. Tudo
 - R5. O `customer_id` não vem do JWT, que é do usuário operador ([09:32] Bruno; [09:32] Larissa).
 - R6. Revisão de segurança da Sofia sobre HMAC e geração de secret com pelo menos dois dias úteis antes do deploy ([09:46] Sofia).
 
-### 1.1 Premissas
+### 1.1 Premissas sobre o código existente
 
 - P1. O schema Prisma continua sendo a fonte do modelo de dados, com migrations geradas por `npm run db:migrate` (`package.json`).
 - P2. Os status de pedido válidos são os do enum `OrderStatus` em `prisma/schema.prisma` (PENDING, PAID, PROCESSING, SHIPPED, DELIVERED, CANCELLED) e as transições são as de `src/modules/orders/order.status.ts`. Nenhuma transição leva a PENDING.
 - P3. O worker é implantado como um único processo ([09:12] Diego); escalar para vários workers está adiado ([09:13] Diego).
 - P4. A semântica at-least-once e a deduplicação por `X-Event-Id` serão publicadas no portal de desenvolvedor por Marcos ([09:26] Marcos).
 
-### 1.2 Premissas e hipóteses
+### 1.2 Lacunas do RFC e hipóteses adotadas
 
 **Lacunas do RFC (seção "Lacunas identificadas na revisão") e leitura adotada.**
 
@@ -73,7 +73,7 @@ Convenções deste documento: falas da reunião aparecem como [hh:mm] Nome. Tudo
 - **H6. Hipótese:** o HMAC-SHA256 é calculado sobre os bytes exatos do corpo enviado (o JSON serializado e gravado na outbox), codificado em hex minúsculo no formato `sha256=<hex>`, sem incluir o `X-Timestamp`. Justificativa: "sobre o corpo do request" é a fala que fechou a decisão ([09:22] Sofia); incluir o timestamp fica para a revisão de segurança ([09:46] Sofia).
 - **H7. Hipótese:** a janela de 24h começa no pedido de rotação; durante a janela o `X-Signature` leva duas assinaturas separadas por vírgula, a da secret nova primeiro e a da antiga depois. Justificativa: o pedido de rotação é o único instante conhecido pela plataforma, e duas assinaturas são a única forma de clientes migrados e não migrados validarem ao mesmo tempo ([09:21] Sofia).
 - **H8. Hipótese:** o `timestamp` do payload é o instante da inserção na outbox (a mudança de status) e o `X-Timestamp` é o instante de cada tentativa de envio, ambos em ISO 8601 UTC. Justificativa: o payload é snapshot gerado na inserção ([09:52] Larissa) e o `X-Timestamp` é "o timestamp do envio" ([09:44] Diego).
-- **H9. Hipótese:** o limite de 64KB é de 65.536 bytes do corpo serializado (sem headers) e é verificado na inserção; se exceder, a função lança erro e a mudança de status é desfeita. Justificativa: o conteúdo só é montado na inserção (ADR-007) e a invariante proíbe status sem evento ([09:40] Bruno).
+- **H9. Hipótese:** o limite de 64KB é de 65.536 bytes do corpo serializado (sem headers) e é verificado na inserção. Se exceder, a mudança de status NÃO é desfeita: o evento é gravado direto em `webhook_dead_letter`, na mesma transação, com motivo `WEBHOOK_PAYLOAD_TOO_LARGE`, sem linha na outbox e sem envio, e um log de erro é emitido. O worker repete a verificação antes de cada envio, de modo que um replay desse registro volta à DLQ sem envio. Justificativa: a notificação não pode travar a mudança de status ([09:04] Bruno) e o evento continua existindo na DLQ, com o erro registrado ([09:24] Larissa: "erro caso ultrapasse").
 - **H10. Hipótese:** a criação do pedido (status inicial PENDING, método `create` de `src/modules/orders/order.service.ts`) não gera evento nesta fase; a confirmação fica com Marcos. Justificativa: a reunião tratou só a mudança de status em `changeStatus` ([09:40] Bruno).
 - **H11. Hipótese:** o `customerId` vai no body no cadastro e no path na listagem; as demais operações usam o id do webhook. Rotas não nomeadas na reunião: `POST /api/v1/webhooks/:id/rotate-secret` e `GET /api/v1/webhooks/customers/:customerId`. Justificativa: GET não tem body, e o cadastro segue `createOrderSchema`, que já recebe `customerId` no body (`src/modules/orders/order.schemas.ts`).
 - **H12. Hipótese:** a lista de status de um webhook é comparada com o `to_status` da transição, e PENDING não é aceito na lista. Justificativa: o exemplo é "quando vira SHIPPED e DELIVERED" ([09:33] Marcos) e nenhuma transição leva a PENDING (P2).
@@ -94,7 +94,7 @@ Convenções deste documento: falas da reunião aparecem como [hh:mm] Nome. Tudo
 - **H27. Hipótese:** o replay responde 200, zera as tentativas (novo ciclo de até 6 envios) e marca o registro da DLQ com `replayedAt` e `replayedById`; um segundo replay do mesmo registro responde 409. Justificativa: "recoloca na outbox como pendente" ([09:18] Diego) e a marca evita replay duplicado.
 - **H28. Hipótese:** as tabelas novas guardam `orderId` sem chave estrangeira para `orders`. Justificativa: pedidos em PENDING ou CANCELLED podem ser apagados (`OrderService.delete`) e a evidência de entrega não deve sumir junto.
 - **H29. Hipótese:** o payload tem um único `event_type`, `order.status_changed`, e o único "campo básico" além dos listados é `total_cents`. Justificativa: são os únicos exemplos citados ([09:43] Diego).
-- **H30. Hipótese:** scripts `worker` (`node --env-file=.env dist/worker.js`) e `worker:dev` (`tsx watch --env-file=.env src/worker.ts`). Justificativa: espelham `start` e `dev` de `package.json`, e `tsconfig.build.json` já compila todo `src/**/*.ts`.
+- **H30. Hipótese:** scripts `worker` (`node --env-file=.env dist/worker.js`, com `dist/worker.js` (novo) gerado pelo build) e `worker:dev` (`tsx watch --env-file=.env src/worker.ts`, com `src/worker.ts` (novo)). Justificativa: espelham `start` e `dev` de `package.json`, e `tsconfig.build.json` já compila todo `src/**/*.ts`.
 - **H31. Hipótese:** a recusa de URL http sai como `VALIDATION_ERROR`, pelo caminho decidido (schema Zod); o código `WEBHOOK_INVALID_URL` não é emitido por esse caminho. Justificativa: `validate` converte todo `ZodError` em `ValidationError` de código fixo (seção 7.1).
 - **H32. Hipótese:** não há endpoint de listagem da DLQ; o ADMIN obtém o id pelo log `webhook_event_dead_lettered` ou por consulta SQL. Justificativa: listagem da DLQ não foi discutida.
 - **H33. Hipótese:** limiares de alerta: evento pendente mais antigo com mais de 10s, worker sem log de ciclo por mais de 30s, qualquer entrada nova na DLQ. Justificativa: derivados da meta de 10s ([09:02] Marcos) e do polling de 2s; a reunião não definiu alertas.
@@ -109,7 +109,7 @@ Convenções deste documento: falas da reunião aparecem como [hh:mm] Nome. Tudo
 
 | # | Objetivo | Medida ou invariante | Referência |
 |---|---|---|---|
-| O1 | Atomicidade entre status e evento | Para toda transição cujo `to_status` está na lista de algum webhook ativo do customer: commit de `orders` e `order_status_history` se e somente se commit das linhas em `webhook_outbox`. Zero divergências na verificação do critério C2 | [ADR-001](adrs/ADR-001-padrao-outbox-no-mysql-na-transacao-de-status.md); [09:40] Bruno |
+| O1 | Atomicidade entre status e evento | Para toda transição cujo `to_status` está na lista de algum webhook ativo do customer: commit de `orders` e `order_status_history` se e somente se commit das linhas em `webhook_outbox` (ou, para payload acima de 64KB, do registro em `webhook_dead_letter`, H9). Zero divergências na verificação do critério C2 | [ADR-001](adrs/ADR-001-padrao-outbox-no-mysql-na-transacao-de-status.md); [09:40] Bruno |
 | O2 | Isolamento da transação de status | Zero chamadas HTTP dentro de `changeStatus`; indisponibilidade do cliente não altera o resultado de `PATCH /api/v1/orders/:id/status` | [ADR-001](adrs/ADR-001-padrao-outbox-no-mysql-na-transacao-de-status.md); [09:04] Bruno |
 | O3 | Latência de notificação | Até 2s entre commit e a coleta pelo worker (um ciclo de polling); ponta a ponta abaixo de 10s na primeira tentativa (H1) | [ADR-002](adrs/ADR-002-worker-em-processo-separado-com-polling.md); [09:02] Marcos; [09:10] Larissa |
 | O4 | Fim definido para todo evento | Cada evento termina em DELIVERED ou na DLQ; no máximo 6 envios (H3); última tentativa até 14h36min após a primeira falha (1+5+30+120+720 minutos) | [ADR-003](adrs/ADR-003-retry-com-backoff-e-dlq-em-tabela-separada.md); [09:17] Diego |
@@ -158,10 +158,10 @@ Convenções deste documento: falas da reunião aparecem como [hh:mm] Nome. Tudo
 5. `publishWebhookEvent` busca, com o mesmo `tx`, os webhooks do `order.customerId` com `active = true`, `deletedAt = null` e `to` contido em `statuses` (H12, H14).
 6. Se nenhum webhook se interessa, retorna sem inserir ([09:34] Bruno).
 7. Para cada webhook interessado, gera um UUID (`event_id`, H5) e monta o payload snapshot (H8, H29) com `order.orderNumber`, `order.customerId`, `order.totalCents`, `from` e `to` ([09:52] Larissa).
-8. Serializa o payload; se passar de 65.536 bytes, lança `UnprocessableEntityError` com código `WEBHOOK_PAYLOAD_TOO_LARGE` (H9).
-9. Insere uma linha em `webhook_outbox` por webhook (H13) com `status = PENDING`, `attempts = 0` e `nextAttemptAt = now`.
-10. Qualquer erro dos passos 3 a 9 faz o `$transaction` desfazer tudo ([09:40] Bruno); sem erro, o commit grava status, histórico e eventos juntos.
-11. Após o commit, a API registra o log `webhook_event_enqueued` (seção 8).
+8. Serializa o payload; se passar de 65.536 bytes, insere o evento direto em `webhook_dead_letter` com `failureReason = WEBHOOK_PAYLOAD_TOO_LARGE`, `attempts = 0` e o mesmo `event_id`, sem linha na outbox e sem lançar erro; a mudança de status segue normalmente (H9).
+9. Para os payloads dentro do limite, insere uma linha em `webhook_outbox` por webhook (H13) com `status = PENDING`, `attempts = 0` e `nextAttemptAt = now`.
+10. Qualquer erro dos passos 3 a 9 faz o `$transaction` desfazer tudo ([09:40] Bruno); sem erro, o commit grava status, histórico, eventos da outbox e eventual registro de DLQ juntos.
+11. Após o commit, a API registra o log `webhook_event_enqueued` para cada evento na outbox e o log de erro `webhook_payload_too_large` para cada evento gravado direto na DLQ (seção 8).
 
 ```mermaid
 sequenceDiagram
@@ -182,17 +182,19 @@ sequenceDiagram
     else um ou mais webhooks interessados
         PW->>PW: gera event_id e payload snapshot
         alt payload maior que 64KB
-            PW-->>OS: lança WEBHOOK_PAYLOAD_TOO_LARGE
+            PW->>DB: INSERT webhook_dead_letter com WEBHOOK_PAYLOAD_TOO_LARGE, sem outbox e sem envio
+            PW-->>OS: retorna sem erro, status segue
         else payload dentro do limite
             PW->>DB: INSERT webhook_outbox (uma linha por webhook, PENDING)
         end
     end
     alt algum erro na transação
-        DB-->>OS: ROLLBACK de status, histórico e outbox
+        DB-->>OS: ROLLBACK de status, histórico, outbox e DLQ
         OS-->>OC: erro tratado pelo errorMiddleware
     else sem erro
-        DB-->>OS: COMMIT de status, histórico e outbox
+        DB-->>OS: COMMIT de status, histórico, outbox e DLQ
         OS-->>OC: pedido atualizado (200)
+        OS->>OS: log webhook_payload_too_large (error) se houve evento acima de 64KB
     end
 ```
 
@@ -202,7 +204,7 @@ sequenceDiagram
 2. A cada ciclo, devolve para PENDING as linhas em PROCESSING com `lockedAt` mais antigo que 60s (H18).
 3. Busca até `WEBHOOK_BATCH_SIZE` linhas com `status` em (PENDING, FAILED) e `nextAttemptAt <= now`, ordenadas por `createdAt` ascendente ([09:09] Diego; H16).
 4. Para cada linha, em sequência (H17): atualiza para PROCESSING com `lockedAt = now`.
-5. Carrega o webhook. Se estiver inativo ou removido, move o evento para a DLQ com motivo `WEBHOOK_ENDPOINT_INACTIVE` (H14) e segue para a próxima linha.
+5. Carrega o webhook. Se estiver inativo ou removido, move o evento para a DLQ com motivo `WEBHOOK_ENDPOINT_INACTIVE` (H14); se o payload passar de 65.536 bytes (caso de replay de registro gravado pela H9), move para a DLQ com motivo `WEBHOOK_PAYLOAD_TOO_LARGE`, sem envio. Nos dois casos segue para a próxima linha.
 6. Monta os headers (seção 6.2), assina o corpo gravado com a secret atual e, dentro da janela de 24h, também com a anterior (H6, H7).
 7. Faz `POST` na URL com timeout de 10s ([09:42] Diego; H34).
 8. Grava uma linha em `webhook_deliveries` com resultado, status HTTP, duração e até 4KB da resposta (H15).
@@ -217,8 +219,8 @@ flowchart TD
     C --> D{"Batch vazio?"}
     D -- Sim --> Z["Log webhook_worker_cycle e espera 2s"]
     D -- Não --> E["Próxima linha: marca PROCESSING e lockedAt"]
-    E --> F{"Webhook ativo e não removido?"}
-    F -- Não --> G["Move para DLQ com WEBHOOK_ENDPOINT_INACTIVE"]
+    E --> F{"Webhook ativo e payload até 64KB?"}
+    F -- Não --> G["Move para DLQ com WEBHOOK_ENDPOINT_INACTIVE ou WEBHOOK_PAYLOAD_TOO_LARGE, sem envio"]
     F -- Sim --> H["Monta headers e assina o corpo gravado"]
     H --> I["POST HTTPS com timeout de 10s"]
     I --> J["INSERT webhook_deliveries"]
@@ -270,6 +272,8 @@ flowchart TD
 1. Numa transação do worker, insere em `webhook_dead_letter` o `eventId`, `webhookId`, `orderId`, `eventType`, `payload`, `attempts`, `failureReason` e `failedAt` ([09:18] Diego).
 2. Na mesma transação, apaga a linha da outbox (H4).
 3. Registra o log `webhook_event_dead_lettered` com o id da DLQ, usado pelo ADMIN para o replay (H32).
+
+Exceção: evento com payload acima de 64KB entra na DLQ já na inserção, pela API, dentro da transação de `changeStatus` (fluxo 4.1, passo 8, H9), sem passar pela outbox.
 
 **Replay manual.**
 4. O ADMIN chama `POST /api/v1/admin/webhooks/dead-letter/:id/replay`; o router aplica `authenticate` e `requireRole('ADMIN')` ([09:36] Larissa).
@@ -624,7 +628,7 @@ Response 200:
 ```
 Status: 200; 400 `VALIDATION_ERROR`; 401; 403 `FORBIDDEN` (role diferente de ADMIN); 404 `WEBHOOK_DEAD_LETTER_NOT_FOUND`; 409 `WEBHOOK_DEAD_LETTER_ALREADY_REPLAYED`.
 
-**Efeito em endpoint existente.** `PATCH /api/v1/orders/:id/status` ganha um status possível: 422 `WEBHOOK_PAYLOAD_TOO_LARGE` (H9). O corpo de sucesso não muda.
+**Efeito em endpoint existente.** `PATCH /api/v1/orders/:id/status` não ganha status novo: payload acima de 64KB não desfaz a mudança de status (H9). O corpo de sucesso não muda.
 
 ### 6.2 Contrato da chamada de webhook enviada ao cliente
 
@@ -676,7 +680,7 @@ Sem items; para detalhes o cliente consulta `GET /api/v1/orders/:id` ([09:43] Di
 | `WEBHOOK_INVALID_URL` | 400 | URL sem https | Pelo caminho decidido (Zod), a resposta é `VALIDATION_ERROR` com `details[].path = "url"` (H31) | Não pelo `validate`, que converte todo `ZodError` em `ValidationError` de código fixo. Se a revisão com Bruno e Diego mover a regra de esquema para o service, sai com `new BadRequestError(message, 'WEBHOOK_INVALID_URL')`, que já aceita código | Citado em [09:28] Bruno; não emitido nesta versão |
 | `WEBHOOK_SECRET_REQUIRED` | n/a | Secret enviada pelo cliente | Não implementado: a secret é gerada pela plataforma ([09:31] Marcos) | n/a | Citado em [09:28] Bruno; sem condição de disparo |
 | `WEBHOOK_CUSTOMER_NOT_FOUND` | 404 | `customerId` de E1 ou E2 não existe | Service lança | Não: nova subclasse `WebhookCustomerNotFoundError extends AppError` (404) | Proposto |
-| `WEBHOOK_PAYLOAD_TOO_LARGE` | 422 | Payload serializado acima de 65.536 bytes na inserção (H9) | `publishWebhookEvent` lança dentro da transação; rollback da mudança de status; resposta em `PATCH /api/v1/orders/:id/status` | Sim: `new UnprocessableEntityError(message, 'WEBHOOK_PAYLOAD_TOO_LARGE', { sizeBytes, limitBytes })` | Proposto |
+| `WEBHOOK_PAYLOAD_TOO_LARGE` | n/a (interno) | Payload serializado acima de 65.536 bytes na inserção, ou no envio após replay (H9) | `publishWebhookEvent` grava o evento direto em `webhook_dead_letter` com este `failureReason`, na mesma transação, sem outbox e sem envio; a mudança de status não é desfeita; log de erro `webhook_payload_too_large`. No worker, move para a DLQ sem envio | Não usa `AppError`; string gravada em `failureReason`, não chega ao cliente HTTP | Proposto |
 | `WEBHOOK_DEAD_LETTER_NOT_FOUND` | 404 | Id de DLQ inexistente em E7 | Service lança | Não: nova subclasse `WebhookDeadLetterNotFoundError extends AppError` (404) | Proposto |
 | `WEBHOOK_DEAD_LETTER_ALREADY_REPLAYED` | 409 | Registro de DLQ com `replayedAt` preenchido (H27) | Service lança | Sim: `new ConflictError(message, 'WEBHOOK_DEAD_LETTER_ALREADY_REPLAYED')` | Proposto |
 | `WEBHOOK_DELIVERY_TIMEOUT` | n/a (interno do worker) | Sem resposta em 10s | Grava em `lastError` e `webhook_deliveries.error`; retry (4.3) | Não usa `AppError`; string gravada pelo worker, que não passa pelo `errorMiddleware` | Proposto |
@@ -703,7 +707,8 @@ Códigos existentes reaproveitados sem mudança e fora da matriz por não perten
 
 ### 7.3 Invariantes
 
-- I1. Se a transação de `changeStatus` faz commit e há webhook interessado, as linhas de outbox correspondentes existem; se faz rollback, nenhuma linha existe ([09:06] Diego).
+- I1. Se a transação de `changeStatus` faz commit e há webhook interessado, as linhas de outbox correspondentes existem, ou, para payload acima de 64KB, o registro em `webhook_dead_letter` (H9); se faz rollback, nenhuma dessas linhas existe ([09:06] Diego).
+- I1a. O tamanho do payload nunca desfaz nem bloqueia uma mudança de status, e nenhum corpo acima de 65.536 bytes é enviado a cliente (H9; [09:04] Bruno).
 - I2. Nenhuma chamada HTTP acontece dentro de `this.prisma.$transaction` de `changeStatus` ([09:04] Bruno).
 - I3. `payload` de uma linha de outbox nunca é alterado após a inserção; todas as tentativas e o replay enviam os mesmos bytes ([09:52] Diego).
 - I4. O `X-Event-Id` de um evento é o mesmo em todas as tentativas e no replay (H5).
@@ -740,6 +745,7 @@ Códigos existentes reaproveitados sem mudança e fora da matriz por não perten
 | Evento | Processo | Nível | Campos |
 |---|---|---|---|
 | `webhook_event_enqueued` | API | info | `eventId`, `webhookId`, `orderId`, `toStatus` |
+| `webhook_payload_too_large` | API | error | `deadLetterId`, `eventId`, `webhookId`, `orderId`, `sizeBytes`, `limitBytes` (H9) |
 | `webhook_config_changed` | API | info | `webhookId`, `customerId`, `action` (create, update, delete, rotate), `userId`, `requestId` |
 | `webhook_dead_letter_replayed` | API | info | `deadLetterId`, `eventId`, `userId`, `requestId` (auditoria, [09:36] Sofia) |
 | `webhook_worker_started` e `webhook_worker_stopped` | Worker | info | `pollIntervalMs`, `batchSize`, `signal` |
@@ -773,7 +779,7 @@ As versões de `package.json` são fixas; a coluna "Versão mínima" usa o valor
 | supertest | 7.0.0 | Testes HTTP dos endpoints E1 a E7 |
 
 **Compatibilidade.**
-- Nenhum contrato existente muda de formato. `PATCH /api/v1/orders/:id/status` ganha o 422 `WEBHOOK_PAYLOAD_TOO_LARGE` (H9) e passa a escrever na outbox.
+- Nenhum contrato existente muda de formato nem ganha status novo. `PATCH /api/v1/orders/:id/status` passa a escrever na outbox e, para payload acima de 64KB, na DLQ (H9).
 - A migration só cria tabelas e a relação inversa em `Customer`; não altera colunas existentes.
 - Os testes atuais de `tests/orders.test.ts` continuam válidos sem webhooks cadastrados, pois `publishWebhookEvent` não insere nada nesse caso; `tests/setup.ts` precisa limpar as tabelas novas (seção 5.1).
 - O deploy passa a ter dois processos: API e worker, com a mesma imagem e o mesmo `.env`.
@@ -784,7 +790,7 @@ As versões de `package.json` são fixas; a coluna "Versão mínima" usa o valor
 - [ ] C2. Teste de integração: `PATCH /api/v1/orders/:id/status` para um status assinado cria exatamente 1 linha de outbox por webhook interessado; forçando erro em `publishWebhookEvent`, `orders`, `order_status_history` e `webhook_outbox` ficam sem alteração (0 linhas novas).
 - [ ] C3. Transição para status que nenhum webhook do customer assina cria 0 linhas de outbox.
 - [ ] C4. Webhook inativo ou removido não recebe linha de outbox em mudanças posteriores.
-- [ ] C5. Payload de 65.537 bytes ou mais faz a mudança de status responder 422 `WEBHOOK_PAYLOAD_TOO_LARGE` sem alterar o pedido.
+- [ ] C5. Payload de 65.537 bytes ou mais: a mudança de status responde 200 e altera o pedido; 1 registro em `webhook_dead_letter` com `failureReason = WEBHOOK_PAYLOAD_TOO_LARGE`, 0 linhas na outbox, 0 chamadas ao cliente de teste e 1 log `webhook_payload_too_large` de nível error. Replay desse registro volta à DLQ com 0 chamadas ao cliente.
 - [ ] C6. Com cliente de teste respondendo 200 em menos de 1s, 100% das 100 mudanças de status sequenciais com `deliveredAt - createdAt` abaixo de 10s; nenhuma coleta acima de 2s após o commit com o worker ocioso.
 - [ ] C7. Cliente de teste que não responde: a chamada é abortada em 10s (tolerância de 1s) e o evento vai para FAILED com `WEBHOOK_DELIVERY_TIMEOUT`.
 - [ ] C8. Teste unitário de `computeNextAttemptAt`: intervalos de 1m, 5m, 30m, 2h e 12h para `attempts` de 1 a 5 e `null` para 6.
@@ -879,5 +885,12 @@ As versões de `package.json` são fixas; a coluna "Versão mínima" usa o valor
 - Probabilidade: média. Impacto: médio.
 - Mitigação:
   - Hipóteses numeradas (H1 a H34) para revisão item a item.
-  - Revisar H3, H5, H6, H7 e H9 antes de codar, porque afetam contrato público e modelo de dados.
+  - Revisar H3, H5, H6 e H7 antes de codar, porque afetam contrato público e modelo de dados, e H9, porque define que evento acima de 64KB vai à DLQ sem envio.
 - Contingência: ajustar o FDD e a migration antes da primeira entrega.
+
+**RK12. Evento acima de 64KB fica na DLQ e o cliente não é notificado (H9).**
+- Probabilidade: baixa ("Nenhum evento nosso vai chegar perto disso", [09:24] Diego). Impacto: médio (cliente sem aviso daquela mudança).
+- Mitigação:
+  - Log `webhook_payload_too_large` de nível error e alerta em qualquer entrada nova na DLQ (H33).
+  - Critério C5 cobre o caminho sem envio e sem rollback.
+- Contingência: investigar a origem do payload grande (indica erro, [09:23] Sofia); o cliente obtém o estado atual por `GET /api/v1/orders/:id` ([09:43] Diego).
