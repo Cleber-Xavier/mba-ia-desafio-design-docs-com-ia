@@ -175,3 +175,12 @@
   ao FDD, seção 1.2; "Fora de escopo" só com escopo de produto.
 - Conferência: as 77 origens distintas da v1 continuam na v2; 12 RFs, 6 riscos e meta
   quantitativa mantidos; links e citações validados por script.
+
+  ## 08/12: Fase 6, Tracker
+
+### Iteração 1
+- Prompt: notas/prompts/fase6-tracker.md
+- Base: formato obrigatório do enunciado (o curso não tem template de tracker).
+  Fonte só TRANSCRICAO ou CODIGO; uma fala ou um arquivo por linha; itens sem
+  origem ficam numa seção separada, sem forçar origem; arquivos "(novo)" não valem
+  como CODIGO; resumo de cobertura no topo.
