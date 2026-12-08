@@ -68,3 +68,43 @@
   auth.middleware.ts, para manter o limite de 5 arquivos.
 - Conferência: falas, caminhos, seções e ausência de travessão validados por script;
   nenhum arquivo de código alterado.
+
+## 08/12: Fase 3, RFC
+
+### Iteração 1
+- Prompt: notas/prompts/fase3-rfc.md
+- Base: estrutura do enunciado (o curso não tem template de RFC); fontes: 8 ADRs,
+  inventário v2 e transcrição; sem acesso ao código. Regra principal: não descer ao
+  nível do FDD (sem endpoints, JSON, headers ou códigos de erro).
+- Resultado: docs/RFC.md com 1.886 palavras, 9 alternativas, 3 questões em aberto da
+  reunião e 6 lacunas dos ADRs em subseção separada. Commit cc81e4e.
+- Pontos fortes: status "Em revisão" justificado pela fala [09:50] da Larissa, separando
+  a revisão do documento da revisão de segurança pedida pela Sofia; nenhum detalhe de FDD.
+- Problemas encontrados na revisão:
+  1. Acima do tamanho pedido: a tabela de alternativas repetia o que os ADRs já registram.
+  2. Faltou uma lacuna que só o código mostra: o status PENDING é gravado na criação do
+     pedido (order.service.ts, create), fora do changeStatus. Não se discutiu se a
+     criação gera notificação. O agente não tinha o código, então não podia achar.
+
+### Iteração 2
+- Prompt: notas/prompts/fase3-correcao.md (enviado ao mesmo agente)
+- Resultado: 5 alternativas de arquitetura na tabela e as demais remetidas aos ADRs
+  002, 003 e 007; lacuna da criação do pedido incluída; cerca de 1.800 palavras.
+- Observação: para cortar tamanho, o agente também enxugou frases fora do pedido
+  (ex.: tirou "mesma stack" do worker). Conferido no diff, sem perda relevante.
+
+### Ajuste manual
+- Incluída nos metadados a linha "Redação: Cleber Xavier, a partir da reunião
+  conduzida por Larissa (Tech Lead)", porque na transcrição quem fala em abrir o
+  documento é a Larissa ([09:50]).
+
+### Decisão consciente (levar para o README, seção "Iterações e ajustes")
+- O RFC foi mantido com status "Em revisão", e não "Aceito": a transcrição só registra
+  a intenção de revisão ([09:50] Larissa: abrir o doc de design e marcar sessão com
+  Bruno e Diego), não a aprovação. Marcar como aprovado seria inventar um fato.
+- Coerência com os ADRs: os ADRs estão "Aceito" porque as decisões foram fechadas na
+  reunião (resumo confirmado em [09:49]); o RFC delibera a proposta consolidada e ainda
+  tem 3 questões em aberto e 7 lacunas.
+- O que faltaria para aprovar: a sessão de revisão, a resposta às questões em aberto
+  (principalmente a Q2, identificação do cliente) e a decisão das lacunas que bloqueiam
+  a implementação.

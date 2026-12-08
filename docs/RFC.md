@@ -3,12 +3,13 @@
 | Campo | Valor |
 |---|---|
 | Autor | Cleber Xavier |
+| Redação | Cleber Xavier, a partir da reunião conduzida por Larissa (Tech Lead) |
 | Status | Em revisão |
 | Data | 2026-12-08 |
 | Origem | Reunião técnica de quinta-feira, data não registrada na transcrição |
 | Revisores | Larissa (Tech Lead), Marcos (Product Manager), Bruno (Engenheiro Pleno, time de Pedidos), Diego (Engenheiro Sênior, time de Plataforma), Sofia (Engenheira de Segurança) |
 
-**Por que "Em revisão":** ao encerrar a reunião, Larissa disse que iria abrir o doc de design da feature e marcar uma sessão para Bruno e Diego revisarem com ela antes de começar a codar ([09:50] Larissa). A fala cita só Bruno e Diego como revisores do documento; Marcos e Sofia foram incluídos nesta circulação. A revisão que Sofia pediu na reunião é outra, a do código de segurança antes do deploy ([09:46] Sofia; [09:49] Sofia).
+**Por que "Em revisão":** Larissa disse que abriria o doc de design e marcaria uma sessão para Bruno e Diego revisarem com ela antes de codar ([09:50] Larissa). A fala cita só Bruno e Diego; Marcos e Sofia foram incluídos nesta circulação. A revisão pedida por Sofia é a do código de segurança antes do deploy ([09:46] Sofia; [09:49] Sofia).
 
 ## 1. Resumo (TL;DR)
 
@@ -25,10 +26,10 @@ O problema técnico tem três partes:
 
 ## 3. Proposta técnica
 
-A solução tem cinco blocos, cada um detalhado no ADR correspondente (seção 8):
+A solução tem cinco blocos, detalhados nos ADRs (seção 8):
 
 1. **Registro do evento (outbox):** na mudança de status, o fluxo de pedidos grava o evento numa tabela de outbox no MySQL, na mesma transação. Se a gravação falhar, a mudança de status é desfeita ([09:40] Bruno). O conteúdo do evento é gravado pronto (snapshot) no momento da mudança ([09:52] Larissa; [09:52] Bruno). Pedidos aciona webhooks por um ponto de entrada único que recebe a transação corrente ([09:41] Bruno; [09:41] Diego). Só são gravados eventos que algum webhook do cliente quer receber ([09:34] Bruno; [09:34] Diego).
-2. **Entrega (worker):** um processo separado da API, mesma stack e mesmo banco, lê a outbox por polling a cada 2 segundos e faz as chamadas HTTP ([09:09] Diego; [09:10] Larissa; [09:11] Diego). Nesta fase há um único worker ([09:12] Diego).
+2. **Entrega (worker):** um processo separado da API, no mesmo banco, lê a outbox por polling a cada 2 segundos e faz as chamadas HTTP ([09:09] Diego; [09:10] Larissa; [09:11] Diego). Nesta fase há um único worker ([09:12] Diego).
 3. **Falhas:** backoff exponencial em 5 tentativas, janela de quase 15 horas, depois DLQ em tabela separada; replay manual restrito a ADMIN e registrado em log para auditoria ([09:17] Diego; [09:18] Diego; [09:36] Sofia).
 4. **Segurança:** HMAC-SHA256 com secret única por endpoint, gerada pela plataforma, com rotação e 24 horas de convivência entre a secret antiga e a nova ([09:21] Sofia; [09:22] Sofia; [09:31] Marcos); URL obrigatoriamente https ([09:23] Sofia).
 5. **Configuração:** módulo de webhooks no padrão dos demais domínios, para o cliente cadastrar endpoints, escolher os status de interesse e consultar o histórico de entregas ([09:27] Bruno; [09:31] Marcos; [09:34] Marcos).
@@ -52,16 +53,14 @@ flowchart LR
 | Disparo síncrono no serviço de pedidos | Simples, mas põe HTTP numa transação já pesada; cliente lento trava outras mudanças e cliente fora do ar forçaria rollback | [09:04] Bruno; [09:06] Diego |
 | Fila em Redis Streams ou Redis Cluster | Mecanismo próprio de fila, mas exige subir e operar infraestrutura nova; overengineering para time pequeno | [09:07] Larissa; [09:07] Diego |
 | Trigger do banco para worker reativo | Reação imediata, mas o MySQL não notifica processo externo e o aviso exigiria improviso; polling de 2s já atende | [09:09] Bruno; [09:09] Diego |
-| Worker dentro da instância da API | Sem processo novo, mas se a API reinicia o worker para junto | [09:11] Diego |
-| Retry indefinido / apenas 3 tentativas | Indefinido deixa evento pendurado para sempre; 3 tentativas cobrem cerca de 30 minutos e não cobrem indisponibilidades de 2h já vistas | [09:15] Diego; [09:16] Bruno; [09:16] Diego |
-| DLQ como status de falha na própria outbox | Uma tabela a menos, mas a tabela separada deixa a outbox mais limpa e serve de evidência para debug e reprocessamento | [09:17] Larissa; [09:18] Diego |
 | Secret global da plataforma | Uma só secret para gerir, mas se vaza uma, vaza tudo | [09:21] Sofia |
 | Exactly-once | Dispensa deduplicação no cliente, mas exige coordenação dos dois lados e é muito mais complexo | [09:25] Diego |
-| Guardar só a referência ao pedido e montar o conteúdo no envio | Linhas menores, mas o evento deixaria de refletir o estado da mudança que o gerou | [09:51] Bruno; [09:52] Larissa |
+
+Alternativas de parâmetro e modelagem (worker dentro da API, retry indefinido ou 3 tentativas, DLQ como status na outbox, montar o conteúdo no envio) estão registradas nos ADRs [002](adrs/ADR-002-worker-em-processo-separado-com-polling.md), [003](adrs/ADR-003-retry-com-backoff-e-dlq-em-tabela-separada.md) e [007](adrs/ADR-007-snapshot-do-payload-na-insercao-da-outbox.md).
 
 ## 5. Questões em aberto
 
-**Q1. Rate limiting de envio por cliente.** Diego perguntou se 50 mudanças em um minuto gerariam 50 chamadas ao cliente e pediu registro como ponto em aberto; ficou como "observar e decidir depois" ([09:38] Diego; [09:39] Diego; [09:39] Larissa). Falta para decidir: métrica de volume por cliente em produção e um critério de quando o volume vira problema.
+**Q1. Rate limiting de envio por cliente.** Diego levantou o risco de bombardear o cliente com chamadas; ficou como "observar e decidir depois" ([09:38] Diego; [09:39] Diego; [09:39] Larissa). Falta para decidir: métrica de volume por cliente e critério de quando vira problema.
 
 **Q2. Como o cliente é identificado nas operações de configuração.** A proposta inicial de tirar o cliente do JWT foi descartada porque o JWT é do usuário operador ([09:31] Marcos; [09:32] Bruno); a identificação virá na requisição, "no body ou no path", sem escolha entre as duas ([09:32] Larissa). Com o CRUD aberto a qualquer role autenticada ([09:37] Sofia), isso define quem gerencia webhooks de qual cliente. Falta para decidir: a forma de identificação e a regra de autorização.
 
@@ -75,6 +74,7 @@ flowchart LR
 - Se o replay da DLQ mantém o identificador original do evento, de que depende a deduplicação no cliente (ADR-005).
 - O que exatamente é assinado ("corpo do request" em [09:22] Sofia e "payload" em [09:48] Larissa) e quando começa a janela de 24h da rotação (ADR-004).
 - Se o horário do evento e o horário do envio são o mesmo, e em que etapa o limite de 64KB gera erro (ADR-007).
+- Notificação na criação do pedido: a reunião trata apenas a mudança de status ([09:40] Bruno), mas o status inicial PENDING é gravado na criação do pedido, fora desse fluxo (`src/modules/orders/order.service.ts`, método `create`, identificado na revisão do código). Não foi discutido se a criação do pedido gera notificação.
 
 ## 6. Impacto e riscos
 
@@ -83,7 +83,7 @@ flowchart LR
 **Riscos principais.**
 - Carga extra numa transação crítica e crescimento contínuo da outbox, sem arquivamento nesta fase ([09:08] Diego).
 - Secrets expostas em log: a proteção atual do logger não cobre secrets de webhook (ADR-004).
-- Clientes que ignorem a deduplicação processam eventos repetidos; a mitigação depende do portal de desenvolvedor ([09:26] Marcos).
+- Clientes que ignorem a deduplicação processam eventos repetidos; a mitigação é o portal de desenvolvedor ([09:26] Marcos).
 - A entrega depende da revisão de segurança da Sofia, com pelo menos dois dias úteis antes do deploy ([09:46] Sofia).
 - As decisões de UUID e snapshot foram tomadas sem Marcos e Sofia ([09:51] Larissa; [09:52] Bruno).
 
