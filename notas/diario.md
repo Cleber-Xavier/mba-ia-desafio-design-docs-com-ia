@@ -109,7 +109,7 @@
   (principalmente a Q2, identificação do cliente) e a decisão das lacunas que bloqueiam
   a implementação.
 
- ## 08/12: Fase 4, FDD
+## 08/12: Fase 4, FDD
 
 ### Iteração 1
 - Prompt: notas/prompts/fase4-fdd.md
@@ -176,11 +176,33 @@
 - Conferência: as 77 origens distintas da v1 continuam na v2; 12 RFs, 6 riscos e meta
   quantitativa mantidos; links e citações validados por script.
 
-  ## 08/12: Fase 6, Tracker
+## 08/12: Fase 6, Tracker
 
-### Iteração 1
+### Iteração 1 (aceita sem correção)
 - Prompt: notas/prompts/fase6-tracker.md
 - Base: formato obrigatório do enunciado (o curso não tem template de tracker).
-  Fonte só TRANSCRICAO ou CODIGO; uma fala ou um arquivo por linha; itens sem
-  origem ficam numa seção separada, sem forçar origem; arquivos "(novo)" não valem
-  como CODIGO; resumo de cobertura no topo.
+  Fonte só TRANSCRICAO ou CODIGO; uma fala ou um arquivo por linha; itens sem origem
+  numa seção separada, sem forçar origem; arquivos "(novo)" não valem como CODIGO.
+- Resultado: 205 itens identificáveis (PRD 59, RFC 36, ADRs 8, FDD 102), 198 linhas.
+  Cobertura 96,6%, TRANSCRICAO 83,3%, CODIGO 33 linhas (metas: 80%, 70% e 5).
+- Conferência independente: script próprio do revisor recalculou as 3 metas, validou
+  falas, falantes, caminhos e IDs únicos; amostragem de 10 linhas confirmou que as falas
+  sustentam os itens.
+- 7 itens sem origem direta (ex.: meta de adoção 3 de 3, "só 2xx é sucesso", falta de
+  listagem da DLQ): ficaram fora da tabela, com o motivo. É o tracker cumprindo o papel
+  de detector de alucinação descrito no enunciado.
+- Sem Iteração 2: nenhum problema encontrado que justificasse correção.
+
+### Decisão do maestro
+- FDD mantido como está (cerca de 9.600 palavras e 34 hipóteses), sem iteração de
+  concisão: o enunciado define o FDD como o documento profundo do pacote e ele atende a
+  todos os critérios. Mexer nele exigiria refazer o Tracker, com risco de quebrar a
+  coerência entre os documentos.
+
+  ## 08/12: Fase 7, README e revisão final
+- Prompt: notas/prompts/fase7-readme.md (agente sem contexto, fonte = diário e prompts).
+- Resultado: README com as 6 seções obrigatórias; 2 prompts copiados verbatim
+  (conferidos por script); 5 iterações concretas e 7 decisões conscientes.
+- Revisão final: script único com a checklist do enunciado sobre todos os documentos.
+  Achou 1 problema: src/worker.ts sem "(novo)" numa linha do Tracker (FDD-INT-11).
+  Corrigido manualmente. Todos os critérios atendidos.

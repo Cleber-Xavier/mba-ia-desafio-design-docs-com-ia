@@ -167,7 +167,7 @@ No FDD contam os fluxos 4.1 a 4.4, os endpoints E1 a E7 e a chamada ao cliente (
 | FDD-INT-08 | docs/FDD.md | Integração | env.ts: três variáveis novas no envSchema; worker também exige JWT_SECRET | CODIGO | src/config/env.ts |
 | FDD-INT-09 | docs/FDD.md | Integração | database.ts sem mudança: worker importa prisma, instância própria por processo | CODIGO | src/config/database.ts |
 | FDD-INT-10 | docs/FDD.md | Integração | logger/index.ts: redactPaths ganha *.secret e *.previousSecret; worker usa logger.child | CODIGO | src/shared/logger/index.ts |
-| FDD-INT-11 | docs/FDD.md | Integração | server.ts sem mudança: molde do bootstrap e encerramento de src/worker.ts | CODIGO | src/server.ts |
+| FDD-INT-11 | docs/FDD.md | Integração | server.ts sem mudança: molde do bootstrap e encerramento de src/worker.ts (novo) | CODIGO | src/server.ts |
 | FDD-INT-12 | docs/FDD.md | Integração | schema.prisma: quatro modelos e dois enums novos; Customer ganha relação webhooks | CODIGO | prisma/schema.prisma |
 | FDD-INT-13 | docs/FDD.md | Integração | package.json: scripts worker e worker:dev; nenhuma dependência nova | CODIGO | package.json |
 | FDD-INT-14 | docs/FDD.md | Integração | tests/setup.ts: beforeEach limpa as tabelas de webhook antes de customer | CODIGO | tests/setup.ts |
