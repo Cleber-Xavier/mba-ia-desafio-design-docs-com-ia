@@ -35,3 +35,36 @@
   7 restrições, 17 descartados, 5 adiados, 4 em aberto), mais 1 dependência organizacional
   e 1 contexto de processo.
 - Conferência: as 6 correções foram aplicadas; 312 citações validadas por script.
+
+## 07/12: Fase 2, ADRs
+
+### Iteração 1
+- Prompt: notas/prompts/fase2-adrs.md
+- Base: regras MADR do plugin adrs-management (adr-generator.md), títulos em português
+  alinhados ao enunciado, regra da data e notas/inventario.md v2 como fonte.
+  O agente recebeu também o código, só para leitura, para conferir os padrões citados.
+- Resultado: 8 ADRs em docs/adrs/ (6 obrigatórios e 2 extras: snapshot do payload e
+  integração por função que recebe a transação), com índice em docs/adrs/README.md.
+  Commit "docs: adrs v1 (fase 2)".
+- Pontos fortes: conferindo o código, o agente achou divergências que a reunião não viu
+  (NotFoundError com código fixo NOT_FOUND, User sem vínculo com Customer, errorMiddleware
+  que não cobre o worker) e levantou um ponto novo: o replay da DLQ mantém o mesmo X-Event-Id?
+- Problemas encontrados na revisão:
+  1. Divergência falsa no ADR-002: leu "Trigger no banco a gente até tem" ([09:09] Diego)
+     como triggers do projeto, mas a fala se refere ao recurso do MySQL.
+  2. Divergência que faltou no ADR-006: o https é validado no Zod ([09:23] Sofia), e o
+     validate.middleware.ts transforma todo erro Zod em ValidationError com código fixo
+     VALIDATION_ERROR. A recusa não sairia como WEBHOOK_INVALID_URL ([09:28] Bruno).
+     O agente achou o caso do NotFoundError, mas não o mesmo caso no ValidationError.
+- Escolha consciente: as alternativas do ADR-006 (id auto incremental, mesmo PrismaClient)
+  são escolhas internas ao reuso, não alternativas a ele. Mantidas, porque atendem ao
+  critério do enunciado (alternativas reais discutidas na reunião).
+
+### Iteração 2
+- Prompt: notas/prompts/fase2-correcao.md (enviado ao mesmo agente)
+- Objetivo: aplicar as 2 correções da revisão humana.
+- Resultado: só o ADR-002 e o ADR-006 mudaram. A divergência de trigger saiu e a do
+  Zod entrou. No ADR-006, validate.middleware.ts entrou nas Referências no lugar de
+  auth.middleware.ts, para manter o limite de 5 arquivos.
+- Conferência: falas, caminhos, seções e ausência de travessão validados por script;
+  nenhum arquivo de código alterado.

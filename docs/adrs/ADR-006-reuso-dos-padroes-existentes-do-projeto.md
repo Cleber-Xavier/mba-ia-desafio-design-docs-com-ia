@@ -44,13 +44,14 @@ A feature segue os padrões do projeto ([09:30] Larissa):
 
 ## Consequências
 ### Positivas
-- Padrões confirmados no código: `AppError` com `statusCode`, `errorCode` e `details`; `InsufficientStockError` com `INSUFFICIENT_STOCK` e `InvalidStatusTransitionError` com `INVALID_STATUS_TRANSITION`; `errorMiddleware` trata `AppError`, `ZodError` e erros conhecidos do Prisma; `validate` converte `ZodError` em `ValidationError`; `requireRole` já é usado com ADMIN; `createPrismaClient` permite instância por processo.
+- Padrões confirmados no código: `AppError` com `statusCode`, `errorCode` e `details`; `InsufficientStockError` com `INSUFFICIENT_STOCK` e `InvalidStatusTransitionError` com `INVALID_STATUS_TRANSITION`; `errorMiddleware` trata `AppError`, `ZodError` e erros conhecidos do Prisma; `validate` padroniza falhas de schema Zod como `ValidationError`, no mesmo formato de resposta dos demais erros (com a limitação de código descrita em Consequências Negativas); `requireRole` já é usado com ADMIN; `createPrismaClient` permite instância por processo.
 - Novos erros com prefixo `WEBHOOK_` chegam ao cliente HTTP no mesmo formato dos demais.
 - Nenhuma biblioteca nova.
 
 ### Negativas
 - Trade-off: ganha-se velocidade e consistência, paga-se herdando as lacunas dos padrões atuais, listadas abaixo como divergências entre reunião e código.
 - Divergência: `NotFoundError` fixa o código `NOT_FOUND` e não aceita código customizado. Um `WEBHOOK_NOT_FOUND` não sai dessa classe como ela está; `BadRequestError`, `ConflictError` e `UnprocessableEntityError` aceitam código próprio.
+- Divergência: a recusa de URL http foi decidida como validação no schema Zod ([09:23] Sofia), mas `validate` (`src/middlewares/validate.middleware.ts`) converte todo `ZodError` em `ValidationError`, cujo código é fixo `VALIDATION_ERROR` (`src/shared/errors/http-errors.ts`). Assim, essa recusa não sai como `WEBHOOK_INVALID_URL`, código citado em [09:28] Bruno.
 - Divergência: o middleware de erro trata do Prisma apenas P2002 (conflito) e P2025 (não encontrado); os demais erros do Prisma viram 500, e não "trata Prisma" de forma geral como dito em [09:29] Bruno.
 - Divergência: `errorMiddleware` atua só no ciclo de requisição HTTP do Express. Falhas do worker não passam por ele, então "pega nossos erros sem mudar nada" vale para o CRUD e o replay, não para o processamento da outbox.
 - Divergência: o padrão de módulo não é uniforme. `auth` não tem repository e `orders` tem um arquivo extra (`order.status.ts`).
@@ -60,9 +61,9 @@ A feature segue os padrões do projeto ([09:30] Larissa):
 - Ponto em aberto: a lista completa de códigos `WEBHOOK_` não foi fechada, e `WEBHOOK_SECRET_REQUIRED` ([09:28] Bruno) sugere secret enviada pelo cliente, o que conflita com secret gerada pela plataforma ([09:31] Marcos).
 
 ## Referências
-- [09:27] Bruno; [09:28] Bruno; [09:29] Larissa; [09:29] Bruno; [09:29] Diego; [09:30] Bruno; [09:30] Larissa; [09:31] Marcos; [09:32] Marcos; [09:36] Larissa; [09:51] Diego; [09:51] Larissa
+- [09:23] Sofia; [09:27] Bruno; [09:28] Bruno; [09:29] Larissa; [09:29] Bruno; [09:29] Diego; [09:30] Bruno; [09:30] Larissa; [09:31] Marcos; [09:32] Marcos; [09:36] Larissa; [09:51] Diego; [09:51] Larissa
 - `src/shared/errors/http-errors.ts` (subclasses de `AppError`)
 - `src/middlewares/error.middleware.ts` (`errorMiddleware`)
 - `src/shared/logger/index.ts` (`createLogger`, `logger`)
-- `src/middlewares/auth.middleware.ts` (`requireRole`)
+- `src/middlewares/validate.middleware.ts` (`validate`)
 - `prisma/schema.prisma` (ids UUID, `UserRole`, `OrderNumberSequence`)

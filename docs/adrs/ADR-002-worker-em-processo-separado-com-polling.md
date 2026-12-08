@@ -48,7 +48,6 @@ Nesta fase roda um único worker. A ordem de entrega é garantida apenas por `or
 - Trade-off: ganha-se simplicidade e independência da API, paga-se com carga constante de consultas na outbox e latência adicional de até um ciclo de polling.
 - Mais um processo para implantar, monitorar e reiniciar; hoje `package.json` só tem scripts para a API.
 - Com um único worker, a vazão de envio é limitada a esse processo. Se houver mais de um worker em paralelo, a garantia de ordem por `order_id` se perde ([09:12] Diego).
-- Divergência entre reunião e código: em [09:09] Diego disse "Trigger no banco a gente até tem", mas a migration existente não cria nenhuma trigger.
 - Hipótese: "latência mínima vai ser 2 segundos no pior caso" ([09:10] Larissa) foi lida como atraso máximo de 2s introduzido pelo polling, e não como latência total de ponta a ponta.
 - Ponto em aberto: se a meta de 10 segundos vale da mudança de status até o cliente receber, até a primeira tentativa, ou também para entregas com retry.
 - Ponto em aberto: com retry, um evento em backoff pode ser ultrapassado por um evento posterior do mesmo pedido; a reunião não tratou esse caso.
@@ -59,4 +58,3 @@ Nesta fase roda um único worker. A ordem de entrega é garantida apenas por `or
 - `src/server.ts`
 - `src/config/database.ts` (`createPrismaClient`)
 - `package.json`
-- `prisma/migrations/20260519182739_init/migration.sql`
