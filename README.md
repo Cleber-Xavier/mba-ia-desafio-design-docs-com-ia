@@ -46,6 +46,13 @@ flowchart LR
     F --> G[Próxima fase]
 ```
 
+### Verificação final
+
+Antes da entrega, conferi o pacote inteiro contra a checklist do enunciado:
+
+- **Código intocado:** `git --no-pager diff --stat e7f6311 -- src prisma tests` (comparação com o commit de origem do fork) não retorna nenhuma alteração. Todas as mudanças estão em `docs/`, `notas/` e neste README.
+- **Por script, em todos os documentos:** seções obrigatórias presentes; toda fala `[hh:mm] Nome` existe na transcrição com esse falante; todo link aponta para um arquivo existente; todo arquivo de código citado existe ou está marcado como "(novo)"; nenhum travessão. Essa varredura achou um último problema, `src/worker.ts` sem "(novo)" numa linha do Tracker, corrigido antes do envio.
+
 ## Prompts customizados
 
 Todos estão em `notas/prompts/`. Dois deles, copiados exatamente:
@@ -104,6 +111,20 @@ AUTOVERIFICAÇÃO (faça antes de salvar e registre o resultado na seção 5)
 - Informe a quantidade de itens por categoria e liste os itens sobre os quais você
   ainda tem dúvida de classificação, com o motivo.
 ```
+
+**Legenda das siglas usadas no inventário** (`notas/inventario.md`). O prompt acima pede IDs no formato CAT-NN; o agente adotou estes prefixos, e a revisão acrescentou as duas últimas categorias:
+
+| Categoria no prompt | Prefixo do ID | Exemplo |
+|---|---|---|
+| DECISAO | DEC | DEC-01 |
+| RF (requisito funcional) | RF | RF-01 |
+| RNF (requisito não funcional) | RNF | RNF-01 |
+| RESTRICAO | RES | RES-01 |
+| DESCARTADO | DESC | DESC-01 |
+| ADIADO | ADI | ADI-01 |
+| EM_ABERTO | ABE | ABE-01 |
+| Dependência organizacional (incluída na Iteração 2) | DEP | DEP-01 |
+| Contexto do processo (incluído na Iteração 2) | CTX | CTX-01 |
 
 ### Prompt de correção da Fase 4: FDD
 
