@@ -146,3 +146,32 @@
   que um replay da DLQ não envie corpo acima de 64KB. Mudança aceita.
 - Conferência: falas, links, arquivos novos marcados e ausência de travessão validados
   por script; nenhum arquivo de código alterado.
+
+## 08/12: Fase 5, PRD
+
+### Iteração 1
+- Prompt: notas/prompts/fase5-prd.md
+- Base: "Prompt de Entrevista para Gerar PRD" do professor (esqueleto e regras de coleta),
+  sem a etapa de entrevista; subtítulos alinhados às seções exigidas pelo enunciado;
+  riscos no formato do prompt (com probabilidade), não no do exemplo do curso.
+- Resultado: docs/PRD.md com 12 RFs, 6 riscos, 12 itens fora de escopo, meta "< 10 s"
+  ([09:02] Marcos). Coerente com as decisões do FDD (H9 opção B, H10). Commit ae5283e.
+- Problemas encontrados na revisão:
+  1. Referência cruzada errada: o risco R2 citava a hipótese H25 (métricas) para
+     "registro de autoria", que está no FDD seção 8 (log webhook_config_changed).
+  2. Tamanho: 5.299 palavras, contra 1.130 e 1.859 dos exemplos do professor. O PRD
+     repetia detalhe técnico do FDD (exceções nos RFs, 75 menções a hipóteses) e
+     alternativas técnicas do RFC no "Fora de escopo".
+
+### Decisão do maestro
+- Documentos extensos, repetitivos ou com informação desconexa prejudicam o pacote.
+  Meta de cerca de 2.500 palavras para o PRD: cada documento na sua altura, sem
+  repetir os outros.
+
+### Iteração 2
+- Prompt: notas/prompts/fase5-correcao.md (enviado ao mesmo agente)
+- Resultado: cerca de 2.600 palavras; R2 corrigido (nenhuma outra referência errada
+  entre as 39 conferidas); referências H1 a H34 trocadas por uma nota única que remete
+  ao FDD, seção 1.2; "Fora de escopo" só com escopo de produto.
+- Conferência: as 77 origens distintas da v1 continuam na v2; 12 RFs, 6 riscos e meta
+  quantitativa mantidos; links e citações validados por script.
